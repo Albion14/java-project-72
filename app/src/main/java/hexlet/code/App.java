@@ -2,9 +2,39 @@ package hexlet.code;
 
 import hexlet.code.database.Database;
 import io.javalin.Javalin;
+import io.javalin.http.staticfiles.Location;
+import io.javalin.rendering.template.JavalinJte;
+import gg.jte.ContentType;
+import gg.jte.TemplateEngine;
+import gg.jte.resolve.DirectoryCodeResolver;
+import gg.jte.resolve.ResourceCodeResolver;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class App {
     private static final int DEFAULT_PORT = 7070;
+    private static final Logger LOGGER = LoggerFactory.getLogger(App.class);
+
+    static String getMode() {
+        return isDevelopment() ? "development" : "production";
+    }
+
+    static boolean isDevelopment() {
+        return "development".equalsIgnoreCase(System.getenv("APP_ENV"))
+                && Files.isDirectory(Path.of("src/main/resources/templates"));
+    }
+
+    private static TemplateEngine createTemplateEngine(String mode) {
+        if ("development".equals(mode)) {
+            Path templateDirectory = Path.of("src/main/resources/templates");
+            return TemplateEngine.create(new DirectoryCodeResolver(templateDirectory), Path.of("jte-classes"), ContentType.Html);
+        }
+        return TemplateEngine.create(new ResourceCodeResolver("templates", App.class.getClassLoader()), ContentType.Html);
+    }
 
     public static Javalin getApp() {
         return getApp(resolvePort(System.getenv("PORT")), Database.create());
@@ -18,7 +48,16 @@ public class App {
         return Javalin.create(config -> {
             config.jetty.port = port;
             config.bundledPlugins.enableDevLogging();
-            config.routes.get("/", ctx -> ctx.result("Hello World"));
+            String mode = getMode();
+            boolean development = "development".equals(mode);
+            LOGGER.info("Starting in {} mode", mode);
+            config.fileRenderer(new JavalinJte(createTemplateEngine(mode)));
+            config.staticFiles.add(staticFiles -> {
+                staticFiles.hostedPath = "/";
+                staticFiles.directory = development ? "src/main/resources/static" : "/static";
+                staticFiles.location = development ? Location.EXTERNAL : Location.CLASSPATH;
+            });
+            config.routes.get("/", ctx -> ctx.render("index.jte", Map.of()));
             config.events.serverStarting(database::initializeSchema);
             config.events.serverStopped(database::close);
             config.events.serverStartFailed(database::close);

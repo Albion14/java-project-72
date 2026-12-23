@@ -8,16 +8,20 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppTest {
     @Test
-    void rootRouteReturnsHelloWorld() {
+    void rootRouteRendersHomePage() {
         String jdbcUrl = "jdbc:h2:mem:app-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
         Database database = Database.create(jdbcUrl);
         JavalinTest.test(App.getApp(0, database), (server, client) -> {
             var response = client.get("/");
             assertEquals(200, response.code());
-            assertEquals("Hello World", response.body().string());
+            String body = response.body().string();
+            assertTrue(body.contains("Анализатор страниц"));
+            assertTrue(body.contains("Бесплатно проверяйте сайты на SEO пригодность"));
+            assertTrue(body.contains("Url для проверки"));
         });
     }
 
