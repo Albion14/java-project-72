@@ -1,0 +1,37 @@
+plugins {
+    application
+    id("com.gradleup.shadow") version "8.3.11"
+}
+
+group = "hexlet.code"
+version = "1.0-SNAPSHOT"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
+}
+
+application {
+    mainClass.set("hexlet.code.App")
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("io.javalin:javalin:7.3.0")
+    implementation("org.slf4j:slf4j-simple:2.0.17")
+    implementation("com.zaxxer:HikariCP:7.1.0")
+    runtimeOnly("com.h2database:h2:2.6.260")
+    runtimeOnly("org.postgresql:postgresql:42.7.15")
+
+    testImplementation("io.javalin:javalin-testtools:7.3.0")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
