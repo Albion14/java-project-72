@@ -10,12 +10,14 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Database implements AutoCloseable {
     static final String DEFAULT_JDBC_URL = "jdbc:h2:mem:project;DB_CLOSE_DELAY=-1";
     private static final String JDBC_DATABASE_URL_ENV = "JDBC_DATABASE_URL";
 
     private final HikariDataSource dataSource;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     private Database(HikariDataSource dataSource) {
         this.dataSource = dataSource;
@@ -58,6 +60,8 @@ public final class Database implements AutoCloseable {
 
     @Override
     public void close() {
-        dataSource.close();
+        if (closed.compareAndSet(false, true)) {
+            dataSource.close();
+        }
     }
 }

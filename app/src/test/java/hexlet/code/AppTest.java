@@ -7,6 +7,9 @@ import io.javalin.testtools.HttpClient;
 import io.javalin.testtools.JavalinTest;
 import io.javalin.testtools.Response;
 import io.javalin.testtools.TestConfig;
+import io.javalin.Javalin;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.net.URLEncoder;
@@ -23,10 +26,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppTest {
+    private Database database;
+    private Javalin app;
+    private UrlRepository urlRepository;
+    private TestConfig testConfig;
+
+    @BeforeEach
+    void setUp() {
+        database = createDatabase();
+        app = App.getApp(0, database);
+        urlRepository = new UrlRepository(database.getDataSource());
+        testConfig = followRedirectsConfig();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (app != null) {
+            app.stop();
+        }
+        if (database != null) {
+            database.close();
+        }
+    }
+
     @Test
     void rootRouteRendersHomePage() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             var response = client.get("/");
             assertEquals(200, response.code());
             String body = response.body().string();
@@ -38,14 +63,13 @@ class AppTest {
 
     @Test
     void addsValidUrlAndRedirectsToItsPage() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             Response response = postUrl(client, "https://hexlet.io");
             assertEquals(200, response.code());
             String body = response.body().string();
             assertTrue(body.contains("data-test=\"url\""));
             assertTrue(body.contains("https://hexlet.io"));
-            assertTrue(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io").isPresent());
+            assertTrue(urlRepository.findByName("https://hexlet.io").isPresent());
             assertTrue(body.contains("Страница успешно добавлена"));
             assertFalse(client.get("/urls/1").body().string().contains("Страница успешно добавлена"));
         });
@@ -53,58 +77,53 @@ class AppTest {
 
     @Test
     void normalizesPathAndQuery() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             Response response = postUrl(client, "https://hexlet.io/course?ref=home#top");
             assertEquals(200, response.code());
             assertTrue(response.body().string().contains("data-test=\"url\""));
-            assertTrue(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io").isPresent());
-            assertFalse(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io/course").isPresent());
+            assertTrue(urlRepository.findByName("https://hexlet.io").isPresent());
+            assertFalse(urlRepository.findByName("https://hexlet.io/course").isPresent());
         });
     }
 
     @Test
     void keepsExplicitPort() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             postUrl(client, "https://hexlet.io:8443/path");
-            assertTrue(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io:8443").isPresent());
+            assertTrue(urlRepository.findByName("https://hexlet.io:8443").isPresent());
         });
     }
 
     @Test
     void rejectsEmptyPort() {
-        assertInvalidUrl("https://hexlet.io:/path");
+        assertInvalidUrls("https://hexlet.io:/path");
     }
 
     @Test
     void rejectsNonNumericPort() {
-        assertInvalidUrl("https://hexlet.io:abc/path");
+        assertInvalidUrls("https://hexlet.io:abc/path");
     }
 
     @Test
     void rejectsPortOutsideAllowedRange() {
-        assertInvalidUrl("https://hexlet.io:65536/path");
-        assertInvalidUrl("https://hexlet.io:0/path");
+        assertInvalidUrls("https://hexlet.io:65536/path", "https://hexlet.io:0/path");
     }
 
     @Test
     void removesUserInfoFromStoredUrl() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             postUrl(client, "https://hexlet-user:secret@hexlet.io/path");
-            Url storedUrl = new UrlRepository(database.getDataSource()).findByName("https://hexlet.io").orElseThrow();
+            Url storedUrl = urlRepository.findByName("https://hexlet.io").orElseThrow();
             assertEquals("https://hexlet.io", storedUrl.name());
         });
     }
 
     @Test
     void rejectsUrlWithoutSchemeOrHost() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             assertEquals(422, postUrl(client, "hexlet.io/path").code());
             assertEquals(422, postUrl(client, "https:///path").code());
-            assertTrue(new UrlRepository(database.getDataSource()).findAll().isEmpty());
+            assertTrue(urlRepository.findAll().isEmpty());
         });
     }
 
@@ -117,23 +136,20 @@ class AppTest {
 
     @Test
     void invalidUrlRendersHomePageWith422() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             Response response = postUrl(client, "not a url");
             assertEquals(422, response.code());
             String body = response.body().string();
             assertTrue(body.contains("Некорректный URL"));
             assertTrue(body.contains("Анализатор страниц"));
-            assertTrue(new UrlRepository(database.getDataSource()).findAll().isEmpty());
+            assertTrue(urlRepository.findAll().isEmpty());
         });
     }
 
     @Test
     void duplicateUrlRedirectsToExistingRecord() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
-            UrlRepository repository = new UrlRepository(database.getDataSource());
-            Url existing = repository.save("https://hexlet.io");
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Url existing = urlRepository.save("https://hexlet.io");
             Response response = postUrl(client, "https://hexlet.io/path");
             assertEquals(200, response.code());
             String body = response.body().string();
@@ -141,15 +157,14 @@ class AppTest {
             assertTrue(body.contains("https://hexlet.io"));
             assertTrue(body.contains("Страница уже существует"));
             assertFalse(body.contains("Страница успешно добавлена"));
-            assertEquals(1, repository.findAll().size());
+            assertEquals(1, urlRepository.findAll().size());
             assertFalse(client.get("/urls/" + existing.id()).body().string().contains("Страница уже существует"));
         });
     }
 
     @Test
     void postRedirectsToTheCreatedOrExistingUrlId() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), noRedirectsConfig(), (server, client) -> {
+        JavalinTest.test(app, noRedirectsConfig(), (server, client) -> {
             Response createdResponse = postUrl(client, "https://hexlet.io");
             assertEquals(302, createdResponse.code());
             assertEquals("/urls/1", createdResponse.headers().get("Location").get(0));
@@ -157,19 +172,16 @@ class AppTest {
             Response duplicateResponse = postUrl(client, "https://hexlet.io/path");
             assertEquals(302, duplicateResponse.code());
             assertEquals("/urls/1", duplicateResponse.headers().get("Location").get(0));
-            assertEquals(1, new UrlRepository(database.getDataSource()).findAll().size());
+            assertEquals(1, urlRepository.findAll().size());
         });
     }
 
     @Test
     void listsUrlsNewestFirstWithDetailsLinksAndFormattedDates() {
-        Database database = createDatabase();
-        database.initializeSchema();
-        UrlRepository repository = new UrlRepository(database.getDataSource());
-        repository.save("https://old.example", Timestamp.valueOf("2024-01-02 10:00:00"));
-        repository.save("https://new.example", Timestamp.valueOf("2025-03-04 10:00:00"));
+        urlRepository.save("https://old.example", Timestamp.valueOf("2024-01-02 10:00:00"));
+        urlRepository.save("https://new.example", Timestamp.valueOf("2025-03-04 10:00:00"));
 
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             var response = client.get("/urls");
             assertEquals(200, response.code());
             String body = response.body().string();
@@ -184,12 +196,10 @@ class AppTest {
 
     @Test
     void showsOneUrlWithFormattedDate() {
-        Database database = createDatabase();
-        database.initializeSchema();
-        Url url = new UrlRepository(database.getDataSource()).save(
+        Url url = urlRepository.save(
                 "https://hexlet.io", Timestamp.valueOf("2025-06-07 08:09:10"));
 
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             var response = client.get("/urls/" + url.id());
             assertEquals(200, response.code());
             String body = response.body().string();
@@ -201,8 +211,7 @@ class AppTest {
 
     @Test
     void missingUrlReturns404() {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(app, testConfig, (server, client) -> {
             assertEquals(404, client.get("/urls/999").code());
         });
     }
@@ -224,22 +233,24 @@ class AppTest {
                 .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                 .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
                 .build();
-        return new TestConfig(false, false, httpClient);
+        return new TestConfig(true, true, httpClient);
     }
 
     private static TestConfig noRedirectsConfig() {
         java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
                 .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
                 .build();
-        return new TestConfig(false, false, httpClient);
+        return new TestConfig(true, true, httpClient);
     }
 
-    private static void assertInvalidUrl(String value) {
-        Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
-            Response response = postUrl(client, value);
-            assertEquals(422, response.code());
-            assertTrue(response.body().string().contains("Некорректный URL"));
+    private void assertInvalidUrls(String... values) {
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            for (String value : values) {
+                Response response = postUrl(client, value);
+                assertEquals(422, response.code());
+                assertTrue(response.body().string().contains("Некорректный URL"));
+            }
         });
     }
 

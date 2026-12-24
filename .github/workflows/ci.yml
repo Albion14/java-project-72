@@ -25,8 +25,17 @@ jobs:
           cache: gradle
 
       - name: Run tests and generate JaCoCo report
+        id: tests
         working-directory: app
         run: ./gradlew clean test jacocoTestReport
+
+      - name: Show test results after failure
+        if: failure() && steps.tests.outcome == 'failure'
+        shell: bash
+        run: |
+          if [ -d app/build/test-results/test ]; then
+            find app/build/test-results/test -type f -name '*.xml' -print -exec cat {} \;
+          fi
 
       - name: Upload JaCoCo HTML report
         if: always()

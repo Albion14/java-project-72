@@ -55,83 +55,88 @@ public class App {
     }
 
     static Javalin getApp(int port, Database database) {
-        UrlRepository urlRepository = new UrlRepository(database.getDataSource());
-        return Javalin.create(config -> {
-            config.jetty.port = port;
-            config.bundledPlugins.enableDevLogging();
-            String mode = getMode();
-            boolean development = "development".equals(mode);
-            LOGGER.info("Starting in {} mode", mode);
-            config.fileRenderer(new JavalinJte(createTemplateEngine(mode)));
-            config.staticFiles.add(staticFiles -> {
-                staticFiles.hostedPath = "/";
-                staticFiles.directory = development ? "src/main/resources/static" : "/static";
-                staticFiles.location = development ? Location.EXTERNAL : Location.CLASSPATH;
-            });
-            config.routes.get("/", ctx -> {
-                Map<String, Object> model = new HashMap<>();
-                model.put("flashMessage", consumeFlashMessage(ctx));
-                ctx.render("index.jte", model);
-            });
-            config.routes.post("/urls", ctx -> {
-                String normalizedUrl;
-                try {
-                    normalizedUrl = normalizeUrl(ctx.formParam("url"));
-                } catch (IllegalArgumentException exception) {
-                    ctx.status(422).render("index.jte", Map.of("flashMessage", "Некорректный URL"));
-                    return;
-                }
-
-                Optional<Url> existingUrl = urlRepository.findByName(normalizedUrl);
-                Url url;
-                String message;
-                if (existingUrl.isPresent()) {
-                    url = existingUrl.get();
-                    message = "Страница уже существует";
-                } else {
+        try {
+            database.initializeSchema();
+            UrlRepository urlRepository = new UrlRepository(database.getDataSource());
+            return Javalin.create(config -> {
+                config.jetty.port = port;
+                config.bundledPlugins.enableDevLogging();
+                String mode = getMode();
+                boolean development = "development".equals(mode);
+                LOGGER.info("Starting in {} mode", mode);
+                config.fileRenderer(new JavalinJte(createTemplateEngine(mode)));
+                config.staticFiles.add(staticFiles -> {
+                    staticFiles.hostedPath = "/";
+                    staticFiles.directory = development ? "src/main/resources/static" : "/static";
+                    staticFiles.location = development ? Location.EXTERNAL : Location.CLASSPATH;
+                });
+                config.routes.get("/", ctx -> {
+                    Map<String, Object> model = new HashMap<>();
+                    model.put("flashMessage", consumeFlashMessage(ctx));
+                    ctx.render("index.jte", model);
+                });
+                config.routes.post("/urls", ctx -> {
+                    String normalizedUrl;
                     try {
-                        url = urlRepository.save(normalizedUrl);
-                        message = "Страница успешно добавлена";
-                    } catch (IllegalStateException exception) {
-                        if (!isUniqueConstraintViolation(exception)) {
-                            throw exception;
-                        }
-                        url = urlRepository.findByName(normalizedUrl)
-                                .orElseThrow(() -> exception);
-                        message = "Страница уже существует";
+                        normalizedUrl = normalizeUrl(ctx.formParam("url"));
+                    } catch (IllegalArgumentException exception) {
+                        ctx.status(422).render("index.jte", Map.of("flashMessage", "Некорректный URL"));
+                        return;
                     }
-                }
-                ctx.req().getSession(true).setAttribute("flashMessage", message);
-                ctx.redirect("/urls/" + url.id());
+
+                    Optional<Url> existingUrl = urlRepository.findByName(normalizedUrl);
+                    Url url;
+                    String message;
+                    if (existingUrl.isPresent()) {
+                        url = existingUrl.get();
+                        message = "Страница уже существует";
+                    } else {
+                        try {
+                            url = urlRepository.save(normalizedUrl);
+                            message = "Страница успешно добавлена";
+                        } catch (IllegalStateException exception) {
+                            if (!isUniqueConstraintViolation(exception)) {
+                                throw exception;
+                            }
+                            url = urlRepository.findByName(normalizedUrl)
+                                    .orElseThrow(() -> exception);
+                            message = "Страница уже существует";
+                        }
+                    }
+                    ctx.req().getSession(true).setAttribute("flashMessage", message);
+                    ctx.redirect("/urls/" + url.id());
+                });
+                config.routes.get("/urls", ctx -> {
+                    Map<String, Object> model = new HashMap<>();
+                    model.put("urls", urlRepository.findAll());
+                    model.put("flashMessage", consumeFlashMessage(ctx));
+                    ctx.render("urls.jte", model);
+                });
+                config.routes.get("/urls/{id}", ctx -> {
+                    long id;
+                    try {
+                        id = Long.parseLong(ctx.pathParam("id"));
+                    } catch (NumberFormatException exception) {
+                        ctx.status(404).result("Not Found");
+                        return;
+                    }
+                    Optional<Url> url = urlRepository.findById(id);
+                    if (url.isEmpty()) {
+                        ctx.status(404).result("Not Found");
+                        return;
+                    }
+                    Map<String, Object> model = new HashMap<>();
+                    model.put("url", url.get());
+                    model.put("flashMessage", consumeFlashMessage(ctx));
+                    ctx.render("url.jte", model);
+                });
+                config.events.serverStopped(database::close);
+                config.events.serverStartFailed(database::close);
             });
-            config.routes.get("/urls", ctx -> {
-                Map<String, Object> model = new HashMap<>();
-                model.put("urls", urlRepository.findAll());
-                model.put("flashMessage", consumeFlashMessage(ctx));
-                ctx.render("urls.jte", model);
-            });
-            config.routes.get("/urls/{id}", ctx -> {
-                long id;
-                try {
-                    id = Long.parseLong(ctx.pathParam("id"));
-                } catch (NumberFormatException exception) {
-                    ctx.status(404).result("Not Found");
-                    return;
-                }
-                Optional<Url> url = urlRepository.findById(id);
-                if (url.isEmpty()) {
-                    ctx.status(404).result("Not Found");
-                    return;
-                }
-                Map<String, Object> model = new HashMap<>();
-                model.put("url", url.get());
-                model.put("flashMessage", consumeFlashMessage(ctx));
-                ctx.render("url.jte", model);
-            });
-            config.events.serverStarting(database::initializeSchema);
-            config.events.serverStopped(database::close);
-            config.events.serverStartFailed(database::close);
-        });
+        } catch (RuntimeException exception) {
+            database.close();
+            throw exception;
+        }
     }
 
     private static String normalizeUrl(String value) {
