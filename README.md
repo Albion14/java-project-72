@@ -2,6 +2,8 @@
 
 [![hexlet-check](https://github.com/Albion14/java-project-72/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/Albion14/java-project-72/actions)
 
+[![codecov](https://codecov.io/gh/Albion14/java-project-72/branch/main/graph/badge.svg)](https://codecov.io/gh/Albion14/java-project-72)
+
 Учебный проект Хекслета: веб-приложение на Java, которое выполняет сетевые запросы и сохраняет данные в базу данных.
 
 Учебный проект: https://ru.hexlet.io/programs/java
