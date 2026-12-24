@@ -24,6 +24,19 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install npm dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build CSS
+        working-directory: app
+        run: npm run build:css
+
       - name: Run tests and generate JaCoCo report
         id: tests
         working-directory: app
@@ -45,6 +58,17 @@ jobs:
           else
             echo 'HTML test report directory is missing'
           fi
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/test-results/test/
+            app/build/reports/tests/test/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload JaCoCo HTML report
         if: always()
