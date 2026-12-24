@@ -11,4 +11,10 @@
         <tr class="border-b"><th class="p-3">Дата создания</th><td class="p-3">${url.createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td></tr>
         </tbody>
     </table>
+    <div class="mt-6">
+        <a href="/"
+           class="inline-block rounded bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">
+            Назад
+        </a>
+    </div>
 `)
