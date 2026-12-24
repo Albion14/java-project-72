@@ -27,6 +27,7 @@ dependencies {
     implementation("gg.jte:jte:3.2.5")
     implementation("org.slf4j:slf4j-simple:2.0.17")
     implementation("com.zaxxer:HikariCP:7.1.0")
+    implementation("com.konghq:unirest-java:3.14.5")
     implementation("org.jsoup:jsoup:1.24.1")
     runtimeOnly("com.h2database:h2:2.6.260")
     runtimeOnly("org.postgresql:postgresql:42.7.15")

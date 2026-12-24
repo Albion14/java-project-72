@@ -52,6 +52,7 @@ public class App {
     }
 
     static Javalin getApp(int port, Database database) {
+        UrlCheckService urlCheckService = new UrlCheckService();
         try {
             database.initializeSchema();
             UrlRepository urlRepository = new UrlRepository(database.getDataSource());
@@ -61,7 +62,7 @@ public class App {
                     urlRepository,
                     urlCheckRepository,
                     urlService,
-                    new UrlCheckService(),
+                    urlCheckService,
                     new UrlNormalizer());
             return Javalin.create(config -> {
                 config.jetty.port = port;
@@ -77,10 +78,13 @@ public class App {
                 });
                 urlController.register(config);
                 config.events.serverStopped(database::close);
+                config.events.serverStopped(urlCheckService::close);
                 config.events.serverStartFailed(database::close);
+                config.events.serverStartFailed(urlCheckService::close);
             });
         } catch (RuntimeException exception) {
             database.close();
+            urlCheckService.close();
             throw exception;
         }
     }

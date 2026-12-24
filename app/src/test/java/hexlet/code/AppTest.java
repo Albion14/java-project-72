@@ -407,8 +407,8 @@ class AppTest {
     }
 
     @Test
-    void emptyOptionalHtmlFieldsAreStoredAsNullOrEmptyValues() {
-        mockWebServer.enqueue(new MockResponse().setResponseCode(204).setBody(""));
+    void missingHtmlFieldsAreStoredAsNull() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("<html><body></body></html>"));
         Url url = urlRepository.save(mockWebServer.url("/").toString());
 
         JavalinTest.test(app, testConfig, (server, client) -> {
@@ -416,10 +416,96 @@ class AppTest {
             assertEquals(200, response.code());
             assertTrue(response.body().string().contains("Страница успешно проверена"));
             var check = urlCheckRepository.findByUrlId(url.id()).get(0);
-            assertEquals(204, check.statusCode());
-            assertTrue(check.title() == null || check.title().isEmpty());
+            assertEquals(200, check.statusCode());
+            assertNull(check.title());
             assertNull(check.h1());
             assertNull(check.description());
+        });
+    }
+
+    @Test
+    void emptyTitleIsStoredAsEmptyString() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody(
+                "<html><head><title></title></head><body></body></html>"));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            var check = urlCheckRepository.findByUrlId(url.id()).get(0);
+            assertEquals("", check.title());
+            assertNull(check.h1());
+            assertNull(check.description());
+        });
+    }
+
+    @Test
+    void noContentResponseIsSavedWithMissingHtmlFieldsAsNull() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(204));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("Страница успешно проверена"));
+
+            var checks = urlCheckRepository.findByUrlId(url.id());
+            assertEquals(1, checks.size());
+            assertEquals(204, checks.get(0).statusCode());
+            assertNull(checks.get(0).title());
+            assertNull(checks.get(0).h1());
+            assertNull(checks.get(0).description());
+        });
+    }
+
+    @Test
+    void rendersCheckColumnsInOrderAndTruncatesLongValuesOnlyInView() {
+        Url url = urlRepository.save("https://history.example");
+        String longValue = "x".repeat(201);
+        urlCheckRepository.save(url.id(), 200, longValue, longValue, longValue);
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            String body = client.get("/urls/" + url.id()).body().string();
+            int tableStart = body.indexOf("data-test=\"checks\"");
+            int idColumn = body.indexOf(">ID<", tableStart);
+            int statusColumn = body.indexOf(">Код ответа<", tableStart);
+            int h1Column = body.indexOf(">h1<", tableStart);
+            int titleColumn = body.indexOf(">title<", tableStart);
+            int descriptionColumn = body.indexOf(">description<", tableStart);
+            int dateColumn = body.indexOf(">Дата создания<", tableStart);
+            assertTrue(tableStart >= 0);
+            assertTrue(idColumn < statusColumn);
+            assertTrue(statusColumn < h1Column);
+            assertTrue(h1Column < titleColumn);
+            assertTrue(titleColumn < descriptionColumn);
+            assertTrue(descriptionColumn < dateColumn);
+
+            String displayedValue = "x".repeat(200) + "...";
+            assertTrue(body.contains(displayedValue));
+            assertFalse(body.contains(longValue));
+            var storedCheck = urlCheckRepository.findByUrlId(url.id()).get(0);
+            assertEquals(201, storedCheck.h1().length());
+            assertEquals(201, storedCheck.title().length());
+            assertEquals(201, storedCheck.description().length());
+        });
+    }
+
+    @Test
+    void doesNotTruncateCheckValuesOf200CharactersOrLess() {
+        Url url = urlRepository.save("https://history.example");
+        String h1 = "h".repeat(199);
+        String title = "t".repeat(200);
+        String description = "description";
+        urlCheckRepository.save(url.id(), 200, title, h1, description);
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            String body = client.get("/urls/" + url.id()).body().string();
+            assertTrue(body.contains(h1));
+            assertTrue(body.contains(title));
+            assertTrue(body.contains(description));
+            assertFalse(body.contains(h1 + "..."));
+            assertFalse(body.contains(title + "..."));
+            assertFalse(body.contains(description + "..."));
         });
     }
 

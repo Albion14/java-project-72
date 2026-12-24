@@ -26,6 +26,9 @@
         <tr class="border-b">
             <th class="p-3">ID</th>
             <th class="p-3">Код ответа</th>
+            <th class="p-3">h1</th>
+            <th class="p-3">title</th>
+            <th class="p-3">description</th>
             <th class="p-3">Дата создания</th>
         </tr>
         </thead>
@@ -34,6 +37,9 @@
             <tr class="border-b">
                 <td class="p-3">${check.id()}</td>
                 <td class="p-3">${check.statusCode()}</td>
+                <td class="p-3">${check.h1() == null || check.h1().length() <= 200 ? check.h1() : check.h1().substring(0, 200) + "..."}</td>
+                <td class="p-3">${check.title() == null || check.title().length() <= 200 ? check.title() : check.title().substring(0, 200) + "..."}</td>
+                <td class="p-3">${check.description() == null || check.description().length() <= 200 ? check.description() : check.description().substring(0, 200) + "..."}</td>
                 <td class="p-3">${check.createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
             </tr>
         @endfor
