@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 public final class UrlService {
     private final UrlRepository urlRepository;
+
     private final UrlCheckRepository urlCheckRepository;
 
     public UrlService(UrlRepository urlRepository, UrlCheckRepository urlCheckRepository) {

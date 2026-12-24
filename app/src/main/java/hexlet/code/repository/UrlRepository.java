@@ -42,7 +42,8 @@ public final class UrlRepository extends BaseRepository {
 
     public Optional<Url> findByName(String name) {
         String sql = "SELECT id, name, created_at FROM urls WHERE name = ?";
-        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, name);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? Optional.of(mapUrl(resultSet)) : Optional.empty();
@@ -54,7 +55,8 @@ public final class UrlRepository extends BaseRepository {
 
     public Optional<Url> findById(long id) {
         String sql = "SELECT id, name, created_at FROM urls WHERE id = ?";
-        try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, id);
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() ? Optional.of(mapUrl(resultSet)) : Optional.empty();

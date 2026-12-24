@@ -35,10 +35,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppTest {
     private Database database;
+
     private Javalin app;
+
     private UrlRepository urlRepository;
+
     private UrlCheckRepository urlCheckRepository;
+
     private MockWebServer mockWebServer;
+
     private TestConfig testConfig;
 
     @BeforeEach

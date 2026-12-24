@@ -18,9 +18,13 @@ public final class UrlController {
     private static final String FLASH_SESSION_KEY = "flashMessage";
 
     private final UrlRepository urlRepository;
+
     private final UrlCheckRepository urlCheckRepository;
+
     private final UrlService urlService;
+
     private final UrlCheckService urlCheckService;
+
     private final UrlNormalizer urlNormalizer;
 
     public UrlController(

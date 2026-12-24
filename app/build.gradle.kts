@@ -1,6 +1,7 @@
 plugins {
     application
     jacoco
+    checkstyle
     id("com.gradleup.shadow") version "8.3.11"
 }
 
@@ -55,4 +56,8 @@ tasks.jacocoTestReport {
 
 jacoco {
     toolVersion = "0.8.14"
+}
+
+checkstyle {
+    toolVersion = "14.5.0"
 }

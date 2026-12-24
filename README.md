@@ -2,7 +2,7 @@
 
 [![hexlet-check](https://github.com/Albion14/java-project-72/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/Albion14/java-project-72/actions)
 
-[![codecov](https://codecov.io/gh/Albion14/java-project-72/branch/main/graph/badge.svg)](https://codecov.io/gh/Albion14/java-project-72)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DocLoki/java-project-72/main/.github/badges/jacoco.json)](https://github.com/DocLoki/java-project-72/actions/workflows/tests.yml)
 
 Учебный проект Хекслета: веб-приложение на Java, которое выполняет сетевые запросы и сохраняет данные в базу данных.
 
@@ -19,18 +19,18 @@
 
 Нужен JDK 21. Gradle отдельно устанавливать не требуется: проект использует Wrapper.
 
+### Клонируйте репозиторий:
+
+```bash
+git clone https://github.com/Albion14/java-project-72
+cd java-project-72
+```
+
+### Запустите приложение
 ```bash
 cd app
 sh ./gradlew run
 ```
-
-Сервер по умолчанию слушает порт `7070`. Чтобы задать порт через окружение:
-
-```bash
-PORT=8080 sh ./gradlew run
-```
-
-`PORT` должен быть целым числом от 1 до 65535. При отсутствующей переменной используется порт 7070; некорректное значение приводит к явной ошибке при запуске.
 
 ## Дистрибутив
 
@@ -55,9 +55,8 @@ make -C app render-start
 
 ## Деплой
 
-Render URL: будет добавлен после публикации приложения.
+[Page Analyzer](https://java-project-72-1-wx0z.onrender.com/).
 
-Проект подготовлен для Docker-деплоя на Render. Создайте Web Service из репозитория `Albion14/java-project-72`, выберите Docker environment и проверьте, что Render обнаружил корневой `Dockerfile`. После запуска проверьте логи сервиса и значение `PORT`, переданное платформой.
 
 ## Автоматические тесты Хекслета
 

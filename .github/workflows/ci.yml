@@ -40,7 +40,7 @@ jobs:
       - name: Run tests and generate JaCoCo report
         id: tests
         working-directory: app
-        run: ./gradlew clean test jacocoTestReport --stacktrace
+        run: ./gradlew clean checkstyleMain checkstyleTest test jacocoTestReport --stacktrace
 
       - name: Show test results after failure
         if: failure() && steps.tests.outcome == 'failure'

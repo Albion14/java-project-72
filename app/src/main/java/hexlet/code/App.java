@@ -22,6 +22,7 @@ import java.nio.file.Path;
 
 public class App {
     private static final int DEFAULT_PORT = 7070;
+
     private static final Logger LOGGER = LoggerFactory.getLogger(App.class);
 
     static String getMode() {

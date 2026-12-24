@@ -14,9 +14,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Database implements AutoCloseable {
     static final String DEFAULT_JDBC_URL = "jdbc:h2:mem:project;DB_CLOSE_DELAY=-1";
+
     private static final String JDBC_DATABASE_URL_ENV = "JDBC_DATABASE_URL";
 
     private final HikariDataSource dataSource;
+
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private Database(HikariDataSource dataSource) {
@@ -50,7 +52,8 @@ public final class Database implements AutoCloseable {
             }
 
             String schema = new String(schemaStream.readAllBytes(), StandardCharsets.UTF_8);
-            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
                 statement.execute(schema);
             }
         } catch (IOException | SQLException exception) {
