@@ -27,11 +27,13 @@ dependencies {
     implementation("gg.jte:jte:3.2.5")
     implementation("org.slf4j:slf4j-simple:2.0.17")
     implementation("com.zaxxer:HikariCP:7.1.0")
+    implementation("org.jsoup:jsoup:1.24.1")
     runtimeOnly("com.h2database:h2:2.6.260")
     runtimeOnly("org.postgresql:postgresql:42.7.15")
 
     testImplementation("io.javalin:javalin-testtools:7.3.0")
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.2")
 }
 

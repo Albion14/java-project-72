@@ -2,7 +2,12 @@ package hexlet.code;
 
 import hexlet.code.database.Database;
 import hexlet.code.model.Url;
+import hexlet.code.controller.UrlController;
+import hexlet.code.repository.UrlCheckRepository;
 import hexlet.code.repository.UrlRepository;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.SocketPolicy;
 import io.javalin.testtools.HttpClient;
 import io.javalin.testtools.JavalinTest;
 import io.javalin.testtools.Response;
@@ -18,10 +23,13 @@ import java.net.CookiePolicy;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,23 +37,41 @@ class AppTest {
     private Database database;
     private Javalin app;
     private UrlRepository urlRepository;
+    private UrlCheckRepository urlCheckRepository;
+    private MockWebServer mockWebServer;
     private TestConfig testConfig;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
         database = createDatabase();
         app = App.getApp(0, database);
         urlRepository = new UrlRepository(database.getDataSource());
+        urlCheckRepository = new UrlCheckRepository(database.getDataSource());
+        mockWebServer = new MockWebServer();
+        mockWebServer.start();
         testConfig = followRedirectsConfig();
     }
 
     @AfterEach
     void tearDown() {
-        if (app != null) {
-            app.stop();
-        }
-        if (database != null) {
-            database.close();
+        try {
+            if (app != null) {
+                app.stop();
+            }
+        } finally {
+            try {
+                if (database != null) {
+                    database.close();
+                }
+            } finally {
+                if (mockWebServer != null) {
+                    try {
+                        mockWebServer.shutdown();
+                    } catch (IOException exception) {
+                        throw new IllegalStateException("Could not stop mock web server", exception);
+                    }
+                }
+            }
         }
     }
 
@@ -129,9 +155,9 @@ class AppTest {
 
     @Test
     void onlyTreatsUniqueConstraintSqlStateAsDuplicate() {
-        assertTrue(App.isUniqueConstraintViolation(new SQLException("duplicate", "23505")));
-        assertFalse(App.isUniqueConstraintViolation(new SQLException("foreign key", "23503")));
-        assertFalse(App.isUniqueConstraintViolation(new SQLException("database unavailable", "08006")));
+        assertTrue(UrlController.isUniqueConstraintViolation(new SQLException("duplicate", "23505")));
+        assertFalse(UrlController.isUniqueConstraintViolation(new SQLException("foreign key", "23503")));
+        assertFalse(UrlController.isUniqueConstraintViolation(new SQLException("database unavailable", "08006")));
     }
 
     @Test
@@ -190,6 +216,7 @@ class AppTest {
             assertTrue(body.contains("href=\"/urls/2\""));
             assertTrue(body.contains("2024-01-02"));
             assertTrue(body.contains("2025-03-04"));
+            assertTrue(body.contains("—"));
             assertTrue(body.indexOf("https://new.example") < body.indexOf("https://old.example"));
         });
     }
@@ -206,6 +233,10 @@ class AppTest {
             assertTrue(body.contains("data-test=\"url\""));
             assertTrue(body.contains("https://hexlet.io"));
             assertTrue(body.contains("2025-06-07"));
+            assertTrue(body.contains("action=\"/urls/" + url.id() + "/checks\""));
+            assertTrue(body.contains("Запустить проверку"));
+            assertTrue(body.contains("data-test=\"checks\""));
+            assertFalse(body.contains("Последняя проверка"));
         });
     }
 
@@ -222,6 +253,203 @@ class AppTest {
         assertEquals(8080, App.resolvePort("8080"));
         assertThrows(IllegalArgumentException.class, () -> App.resolvePort("not-a-port"));
         assertThrows(IllegalArgumentException.class, () -> App.resolvePort("65536"));
+    }
+
+    @Test
+    void successfulCheckStoresExtractedPageDataAndShowsFlash() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("""
+                <!doctype html><html><head><title>Example title</title>
+                <meta name="description" content="Example description"></head>
+                <body><h1>Example heading</h1></body></html>
+                """));
+        Url url = urlRepository.save(mockWebServer.url("/page?ignored=yes").toString());
+
+        JavalinTest.test(app, noRedirectsConfig(), (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(302, response.code());
+            assertEquals("/urls/" + url.id(), response.headers().get("Location").get(0));
+
+            var checks = urlCheckRepository.findByUrlId(url.id());
+            assertEquals(1, checks.size());
+            assertEquals(200, checks.get(0).statusCode());
+            assertEquals("Example title", checks.get(0).title());
+            assertEquals("Example heading", checks.get(0).h1());
+            assertEquals("Example description", checks.get(0).description());
+
+            String body = client.get("/urls/" + url.id()).body().string();
+            assertTrue(body.contains("Страница успешно проверена"));
+            assertTrue(body.contains("data-test=\"checks\""));
+            assertTrue(body.contains("200"));
+
+            String listBody = client.get("/urls").body().string();
+            assertTrue(listBody.contains("200"));
+            assertTrue(listBody.contains("href=\"/urls/" + url.id() + "\""));
+            String refreshedDetailBody = client.get("/urls/" + url.id()).body().string();
+            assertFalse(refreshedDetailBody.contains("Страница успешно проверена"));
+        });
+    }
+
+    @Test
+    void followsHttpRedirectAndStoresFinalResponse() {
+        mockWebServer.enqueue(new MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", "/final-page"));
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("""
+                <html><head><title>Redirect destination</title>
+                <meta name="description" content="After redirect"></head>
+                <body><h1>Final heading</h1></body></html>
+                """));
+        Url url = urlRepository.save(mockWebServer.url("/start").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("Страница успешно проверена"));
+
+            var checks = urlCheckRepository.findByUrlId(url.id());
+            assertEquals(1, checks.size());
+            assertEquals(200, checks.get(0).statusCode());
+            assertEquals("Redirect destination", checks.get(0).title());
+            assertEquals("Final heading", checks.get(0).h1());
+            assertEquals("After redirect", checks.get(0).description());
+            assertEquals(2, mockWebServer.getRequestCount());
+        });
+    }
+
+    @Test
+    void extractsOnlyTheFirstH1() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200).setBody("""
+                <html><body><h1>First heading</h1><h1>Second heading</h1></body></html>
+                """));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            var checks = urlCheckRepository.findByUrlId(url.id());
+            assertEquals(1, checks.size());
+            assertEquals("First heading", checks.get(0).h1());
+        });
+    }
+
+    @Test
+    void timeoutShowsErrorFlashAndDoesNotSaveCheck() {
+        mockWebServer.enqueue(new MockResponse()
+                .setResponseCode(200)
+                .setHeadersDelay(6, TimeUnit.SECONDS)
+                .setBody("<html><title>Too late</title></html>"));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("Произошла ошибка при проверке"));
+            assertTrue(urlCheckRepository.findByUrlId(url.id()).isEmpty());
+        });
+    }
+
+    @Test
+    void listShowsEachUrlWithItsOwnLatestCheck() {
+        Url firstUrl = urlRepository.save("https://first.example");
+        Url secondUrl = urlRepository.save("https://second.example");
+        urlCheckRepository.save(firstUrl.id(), 200, "old first", "old", "old",
+                Timestamp.valueOf("2025-01-01 10:00:00"));
+        urlCheckRepository.save(firstUrl.id(), 211, "latest first", "first", "first",
+                Timestamp.valueOf("2025-03-01 10:00:00"));
+        urlCheckRepository.save(secondUrl.id(), 200, "old second", "old", "old",
+                Timestamp.valueOf("2025-01-02 10:00:00"));
+        urlCheckRepository.save(secondUrl.id(), 222, "latest second", "second", "second",
+                Timestamp.valueOf("2025-04-01 10:00:00"));
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            String body = client.get("/urls").body().string();
+            String firstRow = rowContaining(body, firstUrl.name());
+            String secondRow = rowContaining(body, secondUrl.name());
+            assertTrue(firstRow.contains("211"));
+            assertTrue(firstRow.contains("2025-03-01"));
+            assertFalse(firstRow.contains("222"));
+            assertTrue(secondRow.contains("222"));
+            assertTrue(secondRow.contains("2025-04-01"));
+            assertFalse(secondRow.contains("211"));
+        });
+    }
+
+    @Test
+    void unsuccessfulHttpResponseDoesNotCreateCheckAndShowsErrorFlash() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(404).setBody("missing"));
+        mockWebServer.enqueue(new MockResponse().setResponseCode(500).setBody("unavailable"));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response notFoundResponse = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, notFoundResponse.code());
+            assertTrue(notFoundResponse.body().string().contains("Произошла ошибка при проверке"));
+            Response serverErrorResponse = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, serverErrorResponse.code());
+            assertTrue(serverErrorResponse.body().string().contains("Произошла ошибка при проверке"));
+            assertTrue(urlCheckRepository.findByUrlId(url.id()).isEmpty());
+            assertEquals(2, mockWebServer.getRequestCount());
+            assertFalse(client.get("/urls/" + url.id()).body().string().contains("Произошла ошибка при проверке"));
+        });
+    }
+
+    @Test
+    void networkFailureDoesNotCreateCheckAndShowsErrorFlash() {
+        mockWebServer.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("Произошла ошибка при проверке"));
+            assertTrue(urlCheckRepository.findByUrlId(url.id()).isEmpty());
+        });
+    }
+
+    @Test
+    void emptyOptionalHtmlFieldsAreStoredAsNullOrEmptyValues() {
+        mockWebServer.enqueue(new MockResponse().setResponseCode(204).setBody(""));
+        Url url = urlRepository.save(mockWebServer.url("/").toString());
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/" + url.id() + "/checks");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("Страница успешно проверена"));
+            var check = urlCheckRepository.findByUrlId(url.id()).get(0);
+            assertEquals(204, check.statusCode());
+            assertTrue(check.title() == null || check.title().isEmpty());
+            assertNull(check.h1());
+            assertNull(check.description());
+        });
+    }
+
+    @Test
+    void checkRouteForUnknownUrlReturns404WithoutCallingExternalServer() {
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            Response response = client.post("/urls/999/checks");
+            assertEquals(404, response.code());
+            assertEquals(0, mockWebServer.getRequestCount());
+            assertTrue(urlCheckRepository.findByUrlId(999).isEmpty());
+        });
+    }
+
+    @Test
+    void detailAndListUseNewestCheckWhenSeveralChecksExist() {
+        Url url = urlRepository.save("https://history.example");
+        urlCheckRepository.save(url.id(), 200, "older", "old", "old description",
+                Timestamp.valueOf("2025-01-01 10:00:00"));
+        urlCheckRepository.save(url.id(), 201, "newer", "new", "new description",
+                Timestamp.valueOf("2025-02-02 10:00:00"));
+
+        JavalinTest.test(app, testConfig, (server, client) -> {
+            String detailBody = client.get("/urls/" + url.id()).body().string();
+            assertTrue(detailBody.indexOf("201") < detailBody.indexOf("200"));
+
+            String listBody = client.get("/urls").body().string();
+            assertTrue(listBody.contains("201"));
+            assertTrue(listBody.contains("2025-02-02"));
+            assertFalse(listBody.contains("2025-01-01"));
+        });
     }
 
     private static Database createDatabase() {
@@ -260,6 +488,18 @@ class AppTest {
             builder.header("Content-Type", "application/x-www-form-urlencoded");
             builder.post(java.net.http.HttpRequest.BodyPublishers.ofString("url=" + encodedUrl));
         });
+    }
+
+    private static String rowContaining(String html, String value) {
+        int valueIndex = html.indexOf(value);
+        if (valueIndex < 0) {
+            throw new AssertionError("Expected URL row to contain " + value);
+        }
+        int rowEnd = html.indexOf("</tr>", valueIndex);
+        if (rowEnd < 0) {
+            throw new AssertionError("Expected URL row to have a closing tr tag");
+        }
+        return html.substring(valueIndex, rowEnd);
     }
 
 }

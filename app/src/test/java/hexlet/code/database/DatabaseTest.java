@@ -1,6 +1,8 @@
 package hexlet.code.database;
 
 import hexlet.code.model.Url;
+import hexlet.code.repository.UrlCheckRepository;
+import hexlet.code.repository.UrlRepository;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -70,6 +72,49 @@ class DatabaseTest {
                         assertEquals(createdAt, url.createdAt());
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    void createsUrlChecksWithForeignKeyAndSupportsLatestHistory() throws SQLException {
+        String isolatedUrl = "jdbc:h2:mem:checks-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+        try (Database database = Database.create(isolatedUrl)) {
+            database.initializeSchema();
+            UrlRepository urls = new UrlRepository(database.getDataSource());
+            UrlCheckRepository checks = new UrlCheckRepository(database.getDataSource());
+            Url url = urls.save("https://checks.example");
+            Timestamp firstAt = Timestamp.valueOf("2025-01-01 10:00:00");
+
+            UrlCheck first = checks.save(
+                    url.id(), 200, "first title", "first h1", "first description", firstAt);
+            UrlCheck newest = checks.save(
+                    url.id(), 201, "second title", "second h1", "second description", firstAt);
+
+            assertEquals(2, checks.findByUrlId(url.id()).size());
+            assertTrue(newest.id() > first.id());
+            assertEquals(newest.id(), checks.findByUrlId(url.id()).get(0).id());
+            assertEquals(1, checks.findLatestByUrlIds().size());
+            assertEquals(firstAt, checks.findLatestByUrlIds().get(0).createdAt());
+            assertEquals(201, checks.findLatestByUrlIds().get(0).statusCode());
+            assertEquals("second title", checks.findLatestByUrlIds().get(0).title());
+            assertEquals("second h1", checks.findLatestByUrlIds().get(0).h1());
+            assertEquals("second description", checks.findLatestByUrlIds().get(0).description());
+
+            try (Connection connection = database.getDataSource().getConnection()) {
+                Set<String> columns = new HashSet<>();
+                try (ResultSet result = connection.getMetaData().getColumns(null, null, "URL_CHECKS", null)) {
+                    while (result.next()) {
+                        columns.add(result.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
+                    }
+                }
+                assertTrue(columns.containsAll(Set.of(
+                        "id", "url_id", "status_code", "h1", "title", "description", "created_at")));
+
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("DELETE FROM urls WHERE id = " + url.id());
+                }
+                assertTrue(checks.findByUrlId(url.id()).isEmpty());
             }
         }
     }
