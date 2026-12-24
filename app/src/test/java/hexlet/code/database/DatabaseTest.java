@@ -12,8 +12,10 @@ import java.sql.Timestamp;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DatabaseTest {
@@ -22,7 +24,8 @@ class DatabaseTest {
         String defaultUrl = Database.resolveJdbcUrl(null);
         assertEquals("jdbc:h2:mem:project;DB_CLOSE_DELAY=-1", defaultUrl);
 
-        try (Database database = Database.create(defaultUrl)) {
+        String isolatedUrl = "jdbc:h2:mem:database-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+        try (Database database = Database.create(isolatedUrl)) {
             database.initializeSchema();
             database.initializeSchema();
 
@@ -50,6 +53,12 @@ class DatabaseTest {
                 }
 
                 assertTrue(id > 0);
+                try (PreparedStatement duplicate = connection.prepareStatement(
+                        "INSERT INTO urls (name, created_at) VALUES (?, ?)")) {
+                    duplicate.setString(1, name);
+                    duplicate.setTimestamp(2, createdAt);
+                    assertThrows(SQLException.class, duplicate::executeUpdate);
+                }
                 try (PreparedStatement select = connection.prepareStatement(
                         "SELECT id, name, created_at FROM urls WHERE id = ?")) {
                     select.setLong(1, id);

@@ -13,6 +13,7 @@
 <nav class="bg-slate-900 text-white">
     <div class="mx-auto max-w-5xl px-6 py-4">
         <a class="font-semibold" href="/">Анализатор страниц</a>
+        <a class="ml-6" href="/urls">Сайты</a>
     </div>
 </nav>
 <main class="mx-auto max-w-5xl px-6 py-10">
