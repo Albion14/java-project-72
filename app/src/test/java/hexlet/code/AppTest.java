@@ -6,9 +6,12 @@ import hexlet.code.repository.UrlRepository;
 import io.javalin.testtools.HttpClient;
 import io.javalin.testtools.JavalinTest;
 import io.javalin.testtools.Response;
+import io.javalin.testtools.TestConfig;
 import org.junit.jupiter.api.Test;
 
 import java.net.URLEncoder;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -36,20 +39,25 @@ class AppTest {
     @Test
     void addsValidUrlAndRedirectsToItsPage() {
         Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
             Response response = postUrl(client, "https://hexlet.io");
-            assertRedirectDestination(response, "/urls/1");
+            assertEquals(200, response.code());
+            String body = response.body().string();
+            assertTrue(body.contains("data-test=\"url\""));
+            assertTrue(body.contains("https://hexlet.io"));
             assertTrue(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io").isPresent());
-            assertFlashShownOnce(client, response, "/urls/1", "Страница успешно добавлена");
+            assertTrue(body.contains("Страница успешно добавлена"));
+            assertFalse(client.get("/urls/1").body().string().contains("Страница успешно добавлена"));
         });
     }
 
     @Test
     void normalizesPathAndQuery() {
         Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
             Response response = postUrl(client, "https://hexlet.io/course?ref=home#top");
-            assertRedirectDestination(response, "/urls/1");
+            assertEquals(200, response.code());
+            assertTrue(response.body().string().contains("data-test=\"url\""));
             assertTrue(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io").isPresent());
             assertFalse(new UrlRepository(database.getDataSource()).findByName("https://hexlet.io/course").isPresent());
         });
@@ -123,13 +131,33 @@ class AppTest {
     @Test
     void duplicateUrlRedirectsToExistingRecord() {
         Database database = createDatabase();
-        JavalinTest.test(App.getApp(0, database), (server, client) -> {
+        JavalinTest.test(App.getApp(0, database), followRedirectsConfig(), (server, client) -> {
             UrlRepository repository = new UrlRepository(database.getDataSource());
             Url existing = repository.save("https://hexlet.io");
             Response response = postUrl(client, "https://hexlet.io/path");
-            assertRedirectDestination(response, "/urls/" + existing.id());
+            assertEquals(200, response.code());
+            String body = response.body().string();
+            assertTrue(body.contains("data-test=\"url\""));
+            assertTrue(body.contains("https://hexlet.io"));
+            assertTrue(body.contains("Страница уже существует"));
+            assertFalse(body.contains("Страница успешно добавлена"));
             assertEquals(1, repository.findAll().size());
-            assertFlashShownOnce(client, response, "/urls/" + existing.id(), "Страница уже существует");
+            assertFalse(client.get("/urls/" + existing.id()).body().string().contains("Страница уже существует"));
+        });
+    }
+
+    @Test
+    void postRedirectsToTheCreatedOrExistingUrlId() {
+        Database database = createDatabase();
+        JavalinTest.test(App.getApp(0, database), noRedirectsConfig(), (server, client) -> {
+            Response createdResponse = postUrl(client, "https://hexlet.io");
+            assertEquals(302, createdResponse.code());
+            assertEquals("/urls/1", createdResponse.headers().get("Location").get(0));
+
+            Response duplicateResponse = postUrl(client, "https://hexlet.io/path");
+            assertEquals(302, duplicateResponse.code());
+            assertEquals("/urls/1", duplicateResponse.headers().get("Location").get(0));
+            assertEquals(1, new UrlRepository(database.getDataSource()).findAll().size());
         });
     }
 
@@ -191,6 +219,21 @@ class AppTest {
         return Database.create("jdbc:h2:mem:app-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
     }
 
+    private static TestConfig followRedirectsConfig() {
+        java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                .build();
+        return new TestConfig(false, false, httpClient);
+    }
+
+    private static TestConfig noRedirectsConfig() {
+        java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+                .build();
+        return new TestConfig(false, false, httpClient);
+    }
+
     private static void assertInvalidUrl(String value) {
         Database database = createDatabase();
         JavalinTest.test(App.getApp(0, database), (server, client) -> {
@@ -208,18 +251,4 @@ class AppTest {
         });
     }
 
-    private static void assertRedirectDestination(Response response, String destination) {
-        assertEquals(302, response.code());
-        assertEquals(destination, response.headers().get("Location").get(0));
-    }
-
-    private static void assertFlashShownOnce(HttpClient client, Response redirectResponse,
-                                             String destination, String message) {
-        String cookie = redirectResponse.headers().get("Set-Cookie").get(0).split(";", 2)[0];
-        Response destinationResponse = client.get(destination, builder -> builder.header("Cookie", cookie));
-        assertEquals(200, destinationResponse.code());
-        assertTrue(destinationResponse.body().string().contains(message));
-        Response nextResponse = client.get(destination, builder -> builder.header("Cookie", cookie));
-        assertFalse(nextResponse.body().string().contains(message));
-    }
 }

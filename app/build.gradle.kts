@@ -1,5 +1,6 @@
 plugins {
     application
+    jacoco
     id("com.gradleup.shadow") version "8.3.11"
 }
 
@@ -36,4 +37,13 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    environment("JDBC_DATABASE_URL", "jdbc:h2:mem:gradle-test-guard;DB_CLOSE_DELAY=-1")
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        html.required.set(true)
+    }
 }
