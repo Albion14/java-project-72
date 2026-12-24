@@ -27,14 +27,23 @@ jobs:
       - name: Run tests and generate JaCoCo report
         id: tests
         working-directory: app
-        run: ./gradlew clean test jacocoTestReport
+        run: ./gradlew clean test jacocoTestReport --stacktrace
 
       - name: Show test results after failure
         if: failure() && steps.tests.outcome == 'failure'
         shell: bash
         run: |
+          echo '--- JUnit XML results ---'
           if [ -d app/build/test-results/test ]; then
             find app/build/test-results/test -type f -name '*.xml' -print -exec cat {} \;
+          else
+            echo 'JUnit XML directory is missing'
+          fi
+          echo '--- HTML test report files ---'
+          if [ -d app/build/reports/tests/test ]; then
+            find app/build/reports/tests/test -type f -print -exec cat {} \;
+          else
+            echo 'HTML test report directory is missing'
           fi
 
       - name: Upload JaCoCo HTML report
