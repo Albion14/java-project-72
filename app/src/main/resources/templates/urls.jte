@@ -10,8 +10,8 @@
             <th class="p-3">ID</th>
             <th class="p-3">Имя</th>
             <th class="p-3">Дата создания</th>
-            <th class="p-3">Последняя проверка</th>
             <th class="p-3">Код ответа</th>
+            <th class="p-3">Последняя проверка</th>
         </tr>
         </thead>
         <tbody>
@@ -21,8 +21,8 @@
                 <td class="p-3"><a class="text-blue-700 underline" href="/urls/${item.url().id()}">${item.url().name()}</a></td>
                 <td class="p-3">${item.url().createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
                 @if(item.lastCheck() != null)
-                    <td class="p-3">${item.lastCheck().createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
                     <td class="p-3">${item.lastCheck().statusCode()}</td>
+                    <td class="p-3">${item.lastCheck().createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
                 @else
                     <td class="p-3">—</td>
                     <td class="p-3">—</td>
