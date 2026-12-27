@@ -2,8 +2,6 @@ package hexlet.code.database;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-
-import javax.sql.DataSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +9,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
 
 public final class Database implements AutoCloseable {
     static final String DEFAULT_JDBC_URL = "jdbc:h2:mem:project;DB_CLOSE_DELAY=-1";
@@ -46,14 +45,16 @@ public final class Database implements AutoCloseable {
     }
 
     public void initializeSchema() {
-        try (InputStream schemaStream = Database.class.getClassLoader().getResourceAsStream("schema.sql")) {
+        try (InputStream schemaStream =
+                Database.class.getClassLoader().getResourceAsStream("schema.sql")) {
             if (schemaStream == null) {
-                throw new IllegalStateException("Database schema resource schema.sql was not found");
+                throw new IllegalStateException(
+                        "Database schema resource schema.sql was not found");
             }
 
             String schema = new String(schemaStream.readAllBytes(), StandardCharsets.UTF_8);
             try (Connection connection = dataSource.getConnection();
-                 Statement statement = connection.createStatement()) {
+                    Statement statement = connection.createStatement()) {
                 statement.execute(schema);
             }
         } catch (IOException | SQLException exception) {

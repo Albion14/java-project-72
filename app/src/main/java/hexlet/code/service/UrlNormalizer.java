@@ -29,8 +29,10 @@ public final class UrlNormalizer {
             }
             validatePort(uri);
             URL url = uri.toURL();
-            String normalized = url.getProtocol().toLowerCase(Locale.ROOT)
-                    + "://" + host.toLowerCase(Locale.ROOT);
+            String normalized =
+                    url.getProtocol().toLowerCase(Locale.ROOT)
+                            + "://"
+                            + host.toLowerCase(Locale.ROOT);
             return url.getPort() < 0 ? normalized : normalized + ":" + url.getPort();
         } catch (URISyntaxException | MalformedURLException exception) {
             throw new IllegalArgumentException("Invalid URL", exception);
@@ -67,7 +69,8 @@ public final class UrlNormalizer {
         if (portValue == null) {
             return;
         }
-        if (portValue.isEmpty() || !portValue.chars().allMatch(character -> character >= '0' && character <= '9')) {
+        if (portValue.isEmpty()
+                || !portValue.chars().allMatch(character -> character >= '0' && character <= '9')) {
             throw new IllegalArgumentException("URL port must be numeric");
         }
         try {

@@ -32,7 +32,7 @@ render-start:
 	./build/install/app/bin/app
 
 lint:
-	$(GRADLEW) checkstyleMain checkstyleTest
+	$(GRADLEW) spotlessCheck
 
 test:
 	$(GRADLEW) test

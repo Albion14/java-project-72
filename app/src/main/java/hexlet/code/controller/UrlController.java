@@ -8,7 +8,7 @@ import hexlet.code.service.UrlNormalizer;
 import hexlet.code.service.UrlService;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
-
+import io.javalin.http.HttpStatus;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
@@ -55,18 +55,18 @@ public final class UrlController {
     }
 
     private void create(Context ctx) {
-        Optional<String> normalizedUrl = urlNormalizer.normalize(ctx.formParam("url"));
-        if (normalizedUrl.isEmpty()) {
-            ctx.status(422).render("index.jte", Map.of("flashMessage", "Некорректный URL"));
+        String name = urlNormalizer.normalize(ctx.formParam("url")).orElse(null);
+        if (name == null) {
+            ctx.status(HttpStatus.UNPROCESSABLE_CONTENT.getCode())
+                    .render("index.jte", Map.of("flashMessage", "Некорректный URL"));
             return;
         }
 
-        String name = normalizedUrl.get();
-        Optional<Url> existingUrl = urlRepository.findByName(name);
+        Url existingUrl = urlRepository.findByName(name).orElse(null);
         Url url;
         String message;
-        if (existingUrl.isPresent()) {
-            url = existingUrl.get();
+        if (existingUrl != null) {
+            url = existingUrl;
             message = "Страница уже существует";
         } else {
             try {
@@ -92,38 +92,38 @@ public final class UrlController {
     }
 
     private void show(Context ctx) {
-        Optional<Url> url = findUrl(ctx);
-        if (url.isEmpty()) {
-            ctx.status(404).result("Not Found");
+        Url url = findUrl(ctx).orElse(null);
+        if (url == null) {
+            ctx.status(HttpStatus.NOT_FOUND.getCode()).result("Not Found");
             return;
         }
         Map<String, Object> model = new HashMap<>();
-        model.put("url", url.get());
-        model.put("checks", urlCheckRepository.findByUrlId(url.get().id()));
+        model.put("url", url);
+        model.put("checks", urlCheckRepository.findByUrlId(url.id()));
         model.put("flashMessage", consumeFlashMessage(ctx));
         ctx.render("url.jte", model);
     }
 
     private void check(Context ctx) {
-        Optional<Url> url = findUrl(ctx);
-        if (url.isEmpty()) {
-            ctx.status(404).result("Not Found");
+        Url url = findUrl(ctx).orElse(null);
+        if (url == null) {
+            ctx.status(HttpStatus.NOT_FOUND.getCode()).result("Not Found");
             return;
         }
 
         UrlCheckService.CheckResult result;
         try {
-            result = urlCheckService.check(url.get().name());
+            result = urlCheckService.check(url.name());
         } catch (Exception exception) {
             setFlashMessage(ctx, "Произошла ошибка при проверке");
-            ctx.redirect("/urls/" + url.get().id());
+            ctx.redirect("/urls/" + url.id());
             return;
         }
 
         urlCheckRepository.save(
-                url.get().id(), result.statusCode(), result.title(), result.h1(), result.description());
+                url.id(), result.statusCode(), result.title(), result.h1(), result.description());
         setFlashMessage(ctx, "Страница успешно проверена");
-        ctx.redirect("/urls/" + url.get().id());
+        ctx.redirect("/urls/" + url.id());
     }
 
     private Optional<Url> findUrl(Context ctx) {
@@ -151,7 +151,9 @@ public final class UrlController {
     public static boolean isUniqueConstraintViolation(Throwable exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sqlException) {
-                for (SQLException current = sqlException; current != null; current = current.getNextException()) {
+                for (SQLException current = sqlException;
+                        current != null;
+                        current = current.getNextException()) {
                     if ("23505".equals(current.getSQLState())) {
                         return true;
                     }

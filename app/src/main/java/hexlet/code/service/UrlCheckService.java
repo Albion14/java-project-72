@@ -1,12 +1,11 @@
 package hexlet.code.service;
 
+import java.io.IOException;
 import kong.unirest.HttpResponse;
 import kong.unirest.Unirest;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
-
-import java.io.IOException;
 
 public final class UrlCheckService {
     private static final int TIMEOUT_MILLIS = 5_000;
@@ -40,6 +39,5 @@ public final class UrlCheckService {
         Unirest.shutDown();
     }
 
-    public record CheckResult(int statusCode, String title, String h1, String description) {
-    }
+    public record CheckResult(int statusCode, String title, String h1, String description) {}
 }

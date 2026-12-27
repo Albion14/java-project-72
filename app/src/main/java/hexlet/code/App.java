@@ -14,16 +14,13 @@ import hexlet.code.service.UrlService;
 import io.javalin.Javalin;
 import io.javalin.http.staticfiles.Location;
 import io.javalin.rendering.template.JavalinJte;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public class App {
     private static final int DEFAULT_PORT = 7070;
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(App.class);
 
     static String getMode() {
         return isDevelopment() ? "development" : "production";
@@ -38,10 +35,13 @@ public class App {
         if ("development".equals(mode)) {
             Path templateDirectory = Path.of("src/main/resources/templates");
             return TemplateEngine.create(
-                    new DirectoryCodeResolver(templateDirectory), Path.of("jte-classes"), ContentType.Html);
+                    new DirectoryCodeResolver(templateDirectory),
+                    Path.of("jte-classes"),
+                    ContentType.Html);
         }
         return TemplateEngine.create(
-                new ResourceCodeResolver("templates", App.class.getClassLoader()), ContentType.Html);
+                new ResourceCodeResolver("templates", App.class.getClassLoader()),
+                ContentType.Html);
     }
 
     public static Javalin getApp() {
@@ -57,32 +57,38 @@ public class App {
         try {
             database.initializeSchema();
             UrlRepository urlRepository = new UrlRepository(database.getDataSource());
-            UrlCheckRepository urlCheckRepository = new UrlCheckRepository(database.getDataSource());
+            UrlCheckRepository urlCheckRepository =
+                    new UrlCheckRepository(database.getDataSource());
             UrlService urlService = new UrlService(urlRepository, urlCheckRepository);
-            UrlController urlController = new UrlController(
-                    urlRepository,
-                    urlCheckRepository,
-                    urlService,
-                    urlCheckService,
-                    new UrlNormalizer());
-            return Javalin.create(config -> {
-                config.jetty.port = port;
-                config.bundledPlugins.enableDevLogging();
-                String mode = getMode();
-                boolean development = "development".equals(mode);
-                LOGGER.info("Starting in {} mode", mode);
-                config.fileRenderer(new JavalinJte(createTemplateEngine(mode)));
-                config.staticFiles.add(staticFiles -> {
-                    staticFiles.hostedPath = "/";
-                    staticFiles.directory = development ? "src/main/resources/static" : "/static";
-                    staticFiles.location = development ? Location.EXTERNAL : Location.CLASSPATH;
-                });
-                urlController.register(config);
-                config.events.serverStopped(database::close);
-                config.events.serverStopped(urlCheckService::close);
-                config.events.serverStartFailed(database::close);
-                config.events.serverStartFailed(urlCheckService::close);
-            });
+            UrlController urlController =
+                    new UrlController(
+                            urlRepository,
+                            urlCheckRepository,
+                            urlService,
+                            urlCheckService,
+                            new UrlNormalizer());
+            return Javalin.create(
+                    config -> {
+                        config.jetty.port = port;
+                        config.bundledPlugins.enableDevLogging();
+                        String mode = getMode();
+                        boolean development = "development".equals(mode);
+                        log.info("Starting in {} mode", mode);
+                        config.fileRenderer(new JavalinJte(createTemplateEngine(mode)));
+                        config.staticFiles.add(
+                                staticFiles -> {
+                                    staticFiles.hostedPath = "/";
+                                    staticFiles.directory =
+                                            development ? "src/main/resources/static" : "/static";
+                                    staticFiles.location =
+                                            development ? Location.EXTERNAL : Location.CLASSPATH;
+                                });
+                        urlController.register(config);
+                        config.events.serverStopped(database::close);
+                        config.events.serverStopped(urlCheckService::close);
+                        config.events.serverStartFailed(database::close);
+                        config.events.serverStartFailed(urlCheckService::close);
+                    });
         } catch (RuntimeException exception) {
             database.close();
             urlCheckService.close();
@@ -99,7 +105,8 @@ public class App {
         try {
             port = Integer.parseInt(portValue.trim());
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("PORT must be an integer between 1 and 65535", exception);
+            throw new IllegalArgumentException(
+                    "PORT must be an integer between 1 and 65535", exception);
         }
 
         if (port < 1 || port > 65535) {

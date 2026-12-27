@@ -10,7 +10,7 @@
         <tbody>
         <tr class="border-b"><th class="p-3">ID</th><td class="p-3">${url.id()}</td></tr>
         <tr class="border-b"><th class="p-3">Имя</th><td class="p-3">${url.name()}</td></tr>
-        <tr class="border-b"><th class="p-3">Дата создания</th><td class="p-3">${url.createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td></tr>
+        <tr class="border-b"><th class="p-3">Дата создания</th><td class="p-3">${url.createdAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td></tr>
         </tbody>
     </table>
 
@@ -40,7 +40,7 @@
                 <td class="p-3">${check.h1() == null || check.h1().length() <= 200 ? check.h1() : check.h1().substring(0, 200) + "..."}</td>
                 <td class="p-3">${check.title() == null || check.title().length() <= 200 ? check.title() : check.title().substring(0, 200) + "..."}</td>
                 <td class="p-3">${check.description() == null || check.description().length() <= 200 ? check.description() : check.description().substring(0, 200) + "..."}</td>
-                <td class="p-3">${check.createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
+                <td class="p-3">${check.createdAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
             </tr>
         @endfor
         </tbody>

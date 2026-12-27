@@ -19,10 +19,10 @@
             <tr class="border-b">
                 <td class="p-3">${item.url().id()}</td>
                 <td class="p-3"><a class="text-blue-700 underline" href="/urls/${item.url().id()}">${item.url().name()}</a></td>
-                <td class="p-3">${item.url().createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
+                <td class="p-3">${item.url().createdAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
                 @if(item.lastCheck() != null)
                     <td class="p-3">${item.lastCheck().statusCode()}</td>
-                    <td class="p-3">${item.lastCheck().createdAt().toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
+                    <td class="p-3">${item.lastCheck().createdAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))}</td>
                 @else
                     <td class="p-3">—</td>
                     <td class="p-3">—</td>

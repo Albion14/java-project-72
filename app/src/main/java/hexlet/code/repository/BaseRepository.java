@@ -1,7 +1,7 @@
 package hexlet.code.repository;
 
-import javax.sql.DataSource;
 import java.util.Objects;
+import javax.sql.DataSource;
 
 public abstract class BaseRepository {
     protected final DataSource dataSource;

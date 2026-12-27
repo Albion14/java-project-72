@@ -29,18 +29,10 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install npm dependencies
-        working-directory: app
-        run: npm ci
-
-      - name: Build CSS
-        working-directory: app
-        run: npm run build:css
-
-      - name: Run tests and generate JaCoCo report
+      - name: Build, test and verify coverage
         id: tests
         working-directory: app
-        run: ./gradlew clean checkstyleMain checkstyleTest test jacocoTestReport --stacktrace
+        run: ./gradlew clean build jacocoTestReport --stacktrace
 
       - name: Show test results after failure
         if: failure() && steps.tests.outcome == 'failure'

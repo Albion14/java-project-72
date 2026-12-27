@@ -1,6 +1,6 @@
 package hexlet.code.model;
 
-import java.sql.Timestamp;
+import java.time.LocalDateTime;
 
 public record UrlCheck(
         long id,
@@ -9,5 +9,4 @@ public record UrlCheck(
         String h1,
         String description,
         long urlId,
-        Timestamp createdAt) {
-}
+        LocalDateTime createdAt) {}
