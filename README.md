@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Albion14/java-project-72/actions/workflows/ci.yml/badge.svg)](https://github.com/Albion14/java-project-72/actions/workflows/ci.yml)
 
-[![Coverage](https://img.shields.io/badge/coverage-84.94%25-green)](https://github.com/Albion14/java-project-72/actions/workflows/ci.yml)
+[![Coverage](.github/badges/coverage.svg)](https://github.com/Albion14/java-project-72/actions/workflows/ci.yml)
 
 Учебный проект Хекслета: веб-приложение на Java, которое выполняет сетевые запросы и сохраняет данные в базу данных.
 
