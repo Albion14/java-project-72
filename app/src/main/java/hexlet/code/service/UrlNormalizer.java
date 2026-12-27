@@ -5,38 +5,23 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Locale;
-import java.util.Optional;
 
 public final class UrlNormalizer {
-    public Optional<String> normalize(String value) {
-        try {
-            return Optional.of(normalizeUrl(value));
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
-    }
-
-    private String normalizeUrl(String value) {
+    public String normalize(String value) throws URISyntaxException, MalformedURLException {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("URL is empty");
         }
-        try {
-            URI uri = new URI(value.trim());
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (scheme == null || scheme.isBlank() || host == null || host.isBlank()) {
-                throw new IllegalArgumentException("URL must have a scheme and host");
-            }
-            validatePort(uri);
-            URL url = uri.toURL();
-            String normalized =
-                    url.getProtocol().toLowerCase(Locale.ROOT)
-                            + "://"
-                            + host.toLowerCase(Locale.ROOT);
-            return url.getPort() < 0 ? normalized : normalized + ":" + url.getPort();
-        } catch (URISyntaxException | MalformedURLException exception) {
-            throw new IllegalArgumentException("Invalid URL", exception);
+        URI uri = new URI(value.trim());
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || scheme.isBlank() || host == null || host.isBlank()) {
+            throw new IllegalArgumentException("URL must have a scheme and host");
         }
+        validatePort(uri);
+        URL url = uri.toURL();
+        String normalized =
+                url.getProtocol().toLowerCase(Locale.ROOT) + "://" + host.toLowerCase(Locale.ROOT);
+        return url.getPort() < 0 ? normalized : normalized + ":" + url.getPort();
     }
 
     private void validatePort(URI uri) {
@@ -73,13 +58,9 @@ public final class UrlNormalizer {
                 || !portValue.chars().allMatch(character -> character >= '0' && character <= '9')) {
             throw new IllegalArgumentException("URL port must be numeric");
         }
-        try {
-            int port = Integer.parseInt(portValue);
-            if (port < 1 || port > 65535) {
-                throw new IllegalArgumentException("URL port must be between 1 and 65535");
-            }
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("URL port must be between 1 and 65535", exception);
+        int port = Integer.parseInt(portValue);
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("URL port must be between 1 and 65535");
         }
     }
 }

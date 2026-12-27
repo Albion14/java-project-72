@@ -9,6 +9,8 @@ import hexlet.code.service.UrlService;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
+import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
@@ -55,8 +57,10 @@ public final class UrlController {
     }
 
     private void create(Context ctx) {
-        String name = urlNormalizer.normalize(ctx.formParam("url")).orElse(null);
-        if (name == null) {
+        String name;
+        try {
+            name = urlNormalizer.normalize(ctx.formParam("url"));
+        } catch (IllegalArgumentException | URISyntaxException | MalformedURLException exception) {
             ctx.status(HttpStatus.UNPROCESSABLE_CONTENT.getCode())
                     .render("index.jte", Map.of("flashMessage", "Некорректный URL"));
             return;

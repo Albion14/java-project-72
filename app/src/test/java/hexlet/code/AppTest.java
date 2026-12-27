@@ -17,17 +17,21 @@ import io.javalin.testtools.JavalinTest;
 import io.javalin.testtools.Response;
 import io.javalin.testtools.TestConfig;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.SocketPolicy;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -314,14 +318,7 @@ class AppTest {
     @Test
     void successfulCheckStoresExtractedPageDataAndShowsFlash() {
         mockWebServer.enqueue(
-                new MockResponse()
-                        .setResponseCode(200)
-                        .setBody(
-                                """
-                <!doctype html><html><head><title>Example title</title>
-                <meta name="description" content="Example description"></head>
-                <body><h1>Example heading</h1></body></html>
-                """));
+                new MockResponse().setResponseCode(200).setBody(fixture("example-page.html")));
         Url url = urlRepository.save(mockWebServer.url("/page?ignored=yes").toString());
 
         JavalinTest.test(
@@ -357,14 +354,7 @@ class AppTest {
         mockWebServer.enqueue(
                 new MockResponse().setResponseCode(302).setHeader("Location", "/final-page"));
         mockWebServer.enqueue(
-                new MockResponse()
-                        .setResponseCode(200)
-                        .setBody(
-                                """
-                <html><head><title>Redirect destination</title>
-                <meta name="description" content="After redirect"></head>
-                <body><h1>Final heading</h1></body></html>
-                """));
+                new MockResponse().setResponseCode(200).setBody(fixture("redirect-page.html")));
         Url url = urlRepository.save(mockWebServer.url("/start").toString());
 
         JavalinTest.test(
@@ -388,12 +378,7 @@ class AppTest {
     @Test
     void extractsOnlyTheFirstH1() {
         mockWebServer.enqueue(
-                new MockResponse()
-                        .setResponseCode(200)
-                        .setBody(
-                                """
-                <html><body><h1>First heading</h1><h1>Second heading</h1></body></html>
-                """));
+                new MockResponse().setResponseCode(200).setBody(fixture("multiple-headings.html")));
         Url url = urlRepository.save(mockWebServer.url("/").toString());
 
         JavalinTest.test(
@@ -414,7 +399,7 @@ class AppTest {
                 new MockResponse()
                         .setResponseCode(200)
                         .setHeadersDelay(6, TimeUnit.SECONDS)
-                        .setBody("<html><title>Too late</title></html>"));
+                        .setBody(fixture("example-page.html")));
         Url url = urlRepository.save(mockWebServer.url("/").toString());
 
         JavalinTest.test(
@@ -530,7 +515,7 @@ class AppTest {
     @Test
     void missingHtmlFieldsAreStoredAsNull() {
         mockWebServer.enqueue(
-                new MockResponse().setResponseCode(200).setBody("<html><body></body></html>"));
+                new MockResponse().setResponseCode(200).setBody(fixture("empty-page.html")));
         Url url = urlRepository.save(mockWebServer.url("/").toString());
 
         JavalinTest.test(
@@ -551,9 +536,7 @@ class AppTest {
     @Test
     void emptyTitleIsStoredAsEmptyString() {
         mockWebServer.enqueue(
-                new MockResponse()
-                        .setResponseCode(200)
-                        .setBody("<html><head><title></title></head><body></body></html>"));
+                new MockResponse().setResponseCode(200).setBody(fixture("empty-title.html")));
         Url url = urlRepository.save(mockWebServer.url("/").toString());
 
         JavalinTest.test(
@@ -602,19 +585,9 @@ class AppTest {
                 testConfig,
                 (server, client) -> {
                     String body = client.get("/urls/" + url.id()).body().string();
-                    int tableStart = body.indexOf("data-test=\"checks\"");
-                    int idColumn = body.indexOf(">ID<", tableStart);
-                    int statusColumn = body.indexOf(">Код ответа<", tableStart);
-                    int h1Column = body.indexOf(">h1<", tableStart);
-                    int titleColumn = body.indexOf(">title<", tableStart);
-                    int descriptionColumn = body.indexOf(">description<", tableStart);
-                    int dateColumn = body.indexOf(">Дата создания<", tableStart);
-                    assertTrue(tableStart >= 0);
-                    assertTrue(idColumn < statusColumn);
-                    assertTrue(statusColumn < h1Column);
-                    assertTrue(h1Column < titleColumn);
-                    assertTrue(titleColumn < descriptionColumn);
-                    assertTrue(descriptionColumn < dateColumn);
+                    var expectedHeaders = checkHeaders(fixture("checks-header.html"));
+                    assertEquals(expectedHeaders, checkHeaders(body));
+                    assertEquals(6, expectedHeaders.size());
 
                     String displayedValue = "x".repeat(200) + "...";
                     assertTrue(body.contains(displayedValue));
@@ -695,6 +668,21 @@ class AppTest {
 
     private static Database createDatabase() {
         return Database.create("jdbc:h2:mem:app-test-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+    }
+
+    private static String fixture(String name) {
+        try (var stream =
+                Objects.requireNonNull(AppTest.class.getResourceAsStream("/fixtures/" + name))) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static java.util.List<String> checkHeaders(String html) {
+        return Jsoup.parse(html).select("table[data-test=checks] > thead > tr > th").stream()
+                .map(Element::outerHtml)
+                .toList();
     }
 
     private static TestConfig followRedirectsConfig() {
